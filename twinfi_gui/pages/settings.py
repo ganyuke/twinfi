@@ -37,11 +37,10 @@ class SettingsPage:
         )
         self.ssid = EntryField("Network name")
         self.password = EntryField("New password", password=True)
-        self.band = Adw.ComboRow(title="Band")
+        self.band = Adw.ComboRow(title="Preferred Band", subtitle="Choose a band on supported Wi-Fi cards")
         self.band.set_model(Gtk.StringList.new([label for _, label in BANDS]))
-        self.band.set_subtitle("If not tied to your Wi-Fi's channel")
         self.band.connect("notify::selected", lambda *_: self._fill_channels())
-        self.channel = Adw.ComboRow(title="Channel", subtitle="Used when the hotspot has a channel of its own")
+        self.channel = Adw.ComboRow(title="Preferred Channel", subtitle="Choose a channel on supported Wi-Fi cards")
         self.channel_model = Gtk.StringList()
         self.channel.set_model(self.channel_model)
         self._channels: list = []
@@ -54,7 +53,7 @@ class SettingsPage:
         self.iface_model = Gtk.StringList.new(["Automatic"])
         self.iface.set_model(self.iface_model)
         self.hidden_row, self.hidden = switch_row(
-            "Hide network name", "Devices must type the name to join; the QR code still works"
+            "Hide Hotspot Name", "Hotspot will be hidden from nearby devices’ scans"
         )
         save_row, self.save_btn = button_row("Save", self._on_save, style="suggested-action")
         rows = (

@@ -215,8 +215,8 @@ class HelperTests(unittest.TestCase):
     def test_method_and_channel_choices(self):
         self.assertEqual([m[0] for m in helpers.METHODS], ["auto", "hostapd", "nmcli", "p2p", "nmcli-single"])
         five = helpers.channel_options("a")
-        self.assertEqual(five[0], ("auto", "Automatic (least crowded)"))
-        self.assertIn(("149", "Channel 149"), five)
+        self.assertEqual(five[0], ("auto", "Automatic"))
+        self.assertIn(("149", "149"), five)
         self.assertEqual(len(helpers.channel_options("bg")), 14)
         self.assertEqual(helpers.index_of(five, "149"), 5)
         self.assertEqual(helpers.index_of(five, "6"), 0)  # not on this band: automatic

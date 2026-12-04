@@ -51,7 +51,7 @@ CHANNELS = {
 
 def channel_options(band: str) -> list:
     """(value, label) choices for the channel setting on ``band``, "auto" first."""
-    return [("auto", "Automatic (least crowded)")] + [(c, f"Channel {c}") for c in CHANNELS.get(band, CHANNELS["bg"])]
+    return [("auto", "Automatic")] + [(c, c) for c in CHANNELS.get(band, CHANNELS["bg"])]
 
 
 def index_of(options: list, value) -> int:
