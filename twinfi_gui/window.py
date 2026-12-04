@@ -43,6 +43,8 @@ class TwinfiWindow(Adw.ApplicationWindow):
         header = Adw.HeaderBar()
         tab_bar = adaptive_tabs(self, header, self.stack)
         self.spinner = Spinner()
+        self.spinner.widget.set_margin_start(8)
+        self.spinner.widget.set_valign(Gtk.Align.CENTER)
         header.pack_start(self.spinner.widget)
         menu = Gio.Menu()
         menu.append("Refresh", "win.refresh")
