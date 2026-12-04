@@ -1,0 +1,58 @@
+"""Restricted polkit entry point for desktop hotspot management."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+from . import cli
+
+SETTINGS = {"ssid", "band", "channel", "method", "interface", "hidden"}
+
+
+def _allows_settings(args: list[str], *, empty: bool = False) -> bool:
+    password = args[-1:] == ["--password-stdin"]
+    if password:
+        args = args[:-1]
+    return (bool(args) or empty) and len(args) % 2 == 0 and all(
+        flag == "--set" and "=" in setting and setting.partition("=")[0] in SETTINGS
+        for flag, setting in zip(args[::2], args[1::2])
+    )
+
+
+def allowed(argv: list[str]) -> bool:
+    if not argv:
+        return False
+    command, *args = argv
+    if command in {"stop", "enable", "disable"}:
+        return not args
+    if command == "start":
+        return args in ([], ["--allow-disconnect"])
+    if command == "profile":
+        return len(args) == 2 and args[0] in {"use", "create"} and not args[1].startswith("-")
+    if command == "clients":
+        if len(args) < 2 or args[1].startswith("-"):
+            return False
+        action, _, *options = args
+        if action == "disconnect":
+            return options in ([], ["--block"])
+        if action == "limit":
+            return len(options) == 1 and options[0].isascii() and options[0].isdigit()
+        return action in {"unblock", "unlimit"} and not options
+    if command != "config":
+        return False
+    if args == ["--json", "--show-password"]:
+        return True
+    return _allows_settings(args)
+
+def run() -> None:
+    args = sys.argv[1:]
+    if not allowed(args):
+        print("Unsupported desktop hotspot operation.", file=sys.stderr)
+        raise SystemExit(2)
+    os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin"
+    raise SystemExit(cli.main(args))
+
+
+if __name__ == "__main__":
+    run()

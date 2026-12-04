@@ -258,12 +258,21 @@ class HelperTests(unittest.TestCase):
 class BackendTests(unittest.TestCase):
     def setUp(self):
         self.b = backend.TwinfiBackend("/usr/bin/twinfi")
+        patcher = mock.patch.object(backend, "trusted_helper", return_value=True)
+        self.trusted_helper = patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def test_privileged_runs_twinfi_directly(self):
+    def test_untrusted_helper_never_runs_pkexec(self):
+        self.trusted_helper.return_value = False
+        with mock.patch.object(backend.subprocess, "run") as run:
+            self.assertFalse(self.b.start().ok)
+        run.assert_not_called()
+
+    def test_privileged_runs_restricted_helper(self):
         with mock.patch.object(backend.subprocess, "run", return_value=completed()) as run:
             self.assertTrue(self.b.start(allow_disconnect=True).ok)
         argv = run.call_args[0][0]
-        self.assertEqual(argv[:3], ["pkexec", "/usr/bin/twinfi", "start"])
+        self.assertEqual(argv[:3], ["pkexec", "/usr/bin/twinfi-manage", "start"])
         self.assertIn("--allow-disconnect", argv)
 
     def test_password_goes_over_stdin(self):

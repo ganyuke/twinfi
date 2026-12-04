@@ -3,9 +3,8 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!--
-  Lets twinfi-gtk run `pkexec /usr/bin/twinfi ...` with a clear prompt that names
-  twinfi (not a generic "run /bin/sh as root"), and keeps the authorisation for
-  a few minutes so each click doesn't ask again.
+  Lets twinfi-gtk run `pkexec /usr/bin/twinfi-manage ...` with a clear prompt that names
+  the restricted hotspot helper.
 -->
 <policyconfig>
   <vendor>twinfi</vendor>
@@ -17,8 +16,8 @@
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
-      <allow_active>auth_admin_keep</allow_active>
+      <allow_active>auth_admin</allow_active>
     </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/twinfi</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/twinfi-manage</annotate>
   </action>
 </policyconfig>

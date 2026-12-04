@@ -29,7 +29,7 @@ uninstall() {
     fi
     "$BIN/twinfi" stop >/dev/null 2>&1 || true
     rm -rf "$LIB"
-    rm -f "$BIN/twinfi" "$BIN/twinfi-gtk" "$BIN/apsta" \
+    rm -f "$BIN/twinfi" "$BIN/twinfi-manage" "$BIN/twinfi-gtk" "$BIN/apsta" \
           /etc/systemd/system/twinfi.service \
           /usr/lib/systemd/system-sleep/twinfi-sleep \
           /usr/share/polkit-1/actions/com.github.twinfi.policy \
@@ -89,6 +89,13 @@ SH
     chmod 755 "$BIN/$name"
     say "✔" "$BIN/$name"
 done
+# Keep the privileged helper's Python import path independent of the caller.
+cat > "$BIN/twinfi-manage" <<SH
+#!/bin/sh
+exec /usr/bin/python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); sys.argv[0] = sys.argv.pop(1); from twinfi_cli.manage import run; run()' "$LIB" "$BIN/twinfi-manage" "\$@"
+SH
+chmod 755 "$BIN/twinfi-manage"
+
 # The old name keeps working for now, with a reminder.
 cat > "$BIN/apsta" <<SH
 #!/bin/sh

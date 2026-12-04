@@ -2,7 +2,7 @@
 
 Keeping the GUI a client of the CLI means one implementation of every
 operation and one privilege boundary: privileged calls run
-``pkexec /path/to/twinfi <args>`` (covered by the com.github.twinfi.manage
+``pkexec /path/to/twinfi-manage <args>`` (covered by the com.github.twinfi.manage
 polkit action), never a root shell. Secrets travel over stdin, never argv.
 """
 
@@ -12,8 +12,10 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List, Optional
 
 TWINFI = shutil.which("twinfi") or "/usr/bin/twinfi"
@@ -61,9 +63,27 @@ def _run(argv: List[str], stdin: Optional[str] = None, timeout: float = 120) -> 
     )
 
 
+def trusted_helper(filename: str) -> bool:
+    path = Path(filename)
+    if not path.is_absolute():
+        return False
+    try:
+        target = path.resolve(strict=True)
+        if not target.is_file() or not os.access(target, os.X_OK):
+            return False
+        for component in {path, target, *path.parents, *target.parents}:
+            info = component.stat()
+            if info.st_uid != 0 or info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                return False
+    except (OSError, RuntimeError):
+        return False
+    return True
+
+
 class TwinfiBackend:
     def __init__(self, twinfi: str = TWINFI):
         self.twinfi = twinfi
+        self.manager = str(Path(twinfi).with_name("twinfi-manage"))
 
     def available(self) -> bool:
         return os.path.isfile(self.twinfi) and os.access(self.twinfi, os.X_OK)
@@ -93,8 +113,10 @@ class TwinfiBackend:
     # ── privileged ────────────────────────────────────────────────────────────
 
     def privileged(self, *args: str, stdin: Optional[str] = None, success: str = "Done.") -> Result:
+        if not trusted_helper(self.manager):
+            return Result(False, "Install the matching system Twinfi package with its root-owned hotspot helper.")
         try:
-            proc = _run(["pkexec", self.twinfi, *args], stdin=stdin)
+            proc = _run(["pkexec", self.manager, *args], stdin=stdin)
         except FileNotFoundError:
             return Result(False, "pkexec not found; install polkit.")
         except subprocess.TimeoutExpired:
