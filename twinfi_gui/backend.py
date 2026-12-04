@@ -113,6 +113,9 @@ class TwinfiBackend:
     # ── privileged ────────────────────────────────────────────────────────────
 
     def privileged(self, *args: str, stdin: Optional[str] = None, success: str = "Done.") -> Result:
+        return self._authorized("manage", *args, stdin=stdin, success=success)
+
+    def _authorized(self, *args: str, stdin: Optional[str] = None, success: str) -> Result:
         if not trusted_helper(self.manager):
             return Result(False, "Install the matching system Twinfi package with its root-owned hotspot helper.")
         try:
@@ -141,7 +144,7 @@ class TwinfiBackend:
 
     def secrets(self) -> Result:
         """Active profile settings including the password (asks for authentication)."""
-        result = self.privileged("config", "--json", "--show-password", success="")
+        result = self._authorized("read-password", success="")
         if result.ok:
             try:
                 result.data = json.loads(result.data["stdout"])

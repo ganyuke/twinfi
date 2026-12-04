@@ -272,7 +272,7 @@ class BackendTests(unittest.TestCase):
         with mock.patch.object(backend.subprocess, "run", return_value=completed()) as run:
             self.assertTrue(self.b.start(allow_disconnect=True).ok)
         argv = run.call_args[0][0]
-        self.assertEqual(argv[:3], ["pkexec", "/usr/bin/twinfi-manage", "start"])
+        self.assertEqual(argv[:4], ["pkexec", "/usr/bin/twinfi-manage", "manage", "start"])
         self.assertIn("--allow-disconnect", argv)
 
     def test_password_goes_over_stdin(self):
@@ -297,7 +297,7 @@ class BackendTests(unittest.TestCase):
     def test_password_change_sends_only_the_secret_over_stdin(self):
         with mock.patch.object(backend.subprocess, "run", return_value=completed()) as run:
             self.assertTrue(self.b.set_config({}, profile="guest", password="secret123").ok)
-        self.assertEqual(run.call_args[0][0][2:], ["config", "--expect-profile", "guest", "--password-stdin"])
+        self.assertEqual(run.call_args[0][0][2:], ["manage", "config", "--expect-profile", "guest", "--password-stdin"])
         self.assertEqual(run.call_args.kwargs["input"], "secret123\n")
 
     def test_pkexec_failures(self):
@@ -321,7 +321,7 @@ class BackendTests(unittest.TestCase):
         with mock.patch.object(backend.subprocess, "run", return_value=completed(out=json.dumps(payload))) as run:
             result = self.b.secrets()
         self.assertEqual(result.data["password"], "p4ssword")
-        self.assertEqual(run.call_args[0][0][2:], ["config", "--json", "--show-password"])
+        self.assertEqual(run.call_args[0][0][2:], ["read-password"])
         with mock.patch.object(backend.subprocess, "run", return_value=completed(out="not json")):
             self.assertFalse(self.b.secrets().ok)
 
@@ -355,7 +355,7 @@ class BackendTests(unittest.TestCase):
                 ),
             ):
                 call()
-                self.assertEqual(run.call_args[0][0][2:], tail)
+                self.assertEqual(run.call_args[0][0][2:], ["manage", *tail])
         self.assertFalse(backend.TwinfiBackend("/nonexistent/twinfi").available())
 
 

@@ -50,17 +50,20 @@ def allowed(argv: list[str]) -> bool:
         return action in {"unblock", "unlimit"} and not options
     if command != "config":
         return False
-    if args == ["--json", "--show-password"]:
-        return True
     if args[:1] == ["--expect-profile"]:
         if len(args) < 3 or not args[1] or args[1].startswith("-"):
             return False
         args = args[2:]
     return _allows_settings(args)
 
+
 def run() -> None:
     args = sys.argv[1:]
-    if not allowed(args):
+    if args == ["read-password"]:
+        args = ["config", "--json", "--show-password"]
+    elif args[:1] == ["manage"] and allowed(args[1:]):
+        args = args[1:]
+    else:
         print("Unsupported desktop hotspot operation.", file=sys.stderr)
         raise SystemExit(2)
     os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/sbin:/usr/local/bin"

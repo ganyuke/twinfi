@@ -283,9 +283,9 @@ Ubuntu). Bars that only support the old XEmbed tray, such as i3bar and polybar,
 need [snixembed](https://git.sr.ht/~steef/snixembed). Without a tray, the app
 works as before: closing the window quits it.
 
-Starting, stopping and changing settings ask for your password through
-polkit. The desktop asks through a restricted hotspot helper. Updates and
-uninstallation remain terminal commands.
+Polkit briefly remembers administrator approval for hotspot controls and
+settings in the active desktop session. Viewing the saved hotspot password
+asks for separate approval. Updates and uninstallation remain terminal commands.
 
 **Requirements.** The packages above install everything. From source, install
 your distribution's GTK bindings:

@@ -3,8 +3,8 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!--
-  Lets twinfi-gtk run `pkexec /usr/bin/twinfi-manage ...` with a clear prompt that names
-  the restricted hotspot helper.
+  Match the helper's first argument so cached management authorization
+  cannot be used to read the saved password.
 -->
 <policyconfig>
   <vendor>twinfi</vendor>
@@ -16,8 +16,21 @@
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/twinfi-manage</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">manage</annotate>
+  </action>
+  <action id="com.github.twinfi.read-password">
+    <description>View the twinfi hotspot password</description>
+    <message>Authentication is required to view the hotspot password</message>
+    <icon_name>network-wireless-hotspot-symbolic</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/twinfi-manage</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">read-password</annotate>
   </action>
 </policyconfig>
