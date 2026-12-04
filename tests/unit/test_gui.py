@@ -215,8 +215,8 @@ class HelperTests(unittest.TestCase):
     def test_method_and_channel_choices(self):
         self.assertEqual([m[0] for m in helpers.METHODS], ["auto", "hostapd", "nmcli", "p2p", "nmcli-single"])
         five = helpers.channel_options("a")
-        self.assertEqual(five[0], ("auto", "Automatic (least crowded)"))
-        self.assertIn(("149", "Channel 149"), five)
+        self.assertEqual(five[0], ("auto", "Automatic"))
+        self.assertIn(("149", "149"), five)
         self.assertEqual(len(helpers.channel_options("bg")), 14)
         self.assertEqual(helpers.index_of(five, "149"), 5)
         self.assertEqual(helpers.index_of(five, "6"), 0)  # not on this band: automatic
@@ -246,11 +246,11 @@ class HelperTests(unittest.TestCase):
             }
         )
         self.assertEqual(
-            p2p[2][1:], ("Hotspot may use a different channel than your Wi-Fi (as a Wi-Fi Direct group)", True)
+            p2p[2][1:], ("Can host on a different channel using Wi-Fi Direct.", True)
         )
-        self.assertEqual(p2p[3][0], "Wi-Fi Direct (own channel)")
+        self.assertEqual(p2p[3][0], "Use Wi-Fi Direct")
         five = helpers.capability_rows({"capability": {"supports_ap": True, "ap_frequencies": [2437, 5745]}})
-        self.assertEqual(five[-1][0], "Hotspot on 5 GHz")
+        self.assertEqual(five[-1][0], "Host on 5 GHz")
         self.assertTrue(five[-1][2])
         self.assertEqual(helpers.band_label("a"), "5 GHz")
 
@@ -258,12 +258,21 @@ class HelperTests(unittest.TestCase):
 class BackendTests(unittest.TestCase):
     def setUp(self):
         self.b = backend.TwinfiBackend("/usr/bin/twinfi")
+        patcher = mock.patch.object(backend, "trusted_helper", return_value=True)
+        self.trusted_helper = patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def test_privileged_runs_twinfi_directly(self):
+    def test_untrusted_helper_never_runs_pkexec(self):
+        self.trusted_helper.return_value = False
+        with mock.patch.object(backend.subprocess, "run") as run:
+            self.assertFalse(self.b.start().ok)
+        run.assert_not_called()
+
+    def test_privileged_runs_restricted_helper(self):
         with mock.patch.object(backend.subprocess, "run", return_value=completed()) as run:
             self.assertTrue(self.b.start(allow_disconnect=True).ok)
         argv = run.call_args[0][0]
-        self.assertEqual(argv[:3], ["pkexec", "/usr/bin/twinfi", "start"])
+        self.assertEqual(argv[:4], ["pkexec", "/usr/bin/twinfi-manage", "manage", "start"])
         self.assertIn("--allow-disconnect", argv)
 
     def test_password_goes_over_stdin(self):
@@ -284,6 +293,12 @@ class BackendTests(unittest.TestCase):
         self.assertIn("hidden=yes", run.call_args[0][0])
         self.assertIn("method=p2p", run.call_args[0][0])
         self.assertIn("channel=157", run.call_args[0][0])
+
+    def test_password_change_sends_only_the_secret_over_stdin(self):
+        with mock.patch.object(backend.subprocess, "run", return_value=completed()) as run:
+            self.assertTrue(self.b.set_config({}, profile="guest", password="secret123").ok)
+        self.assertEqual(run.call_args[0][0][2:], ["manage", "config", "--expect-profile", "guest", "--password-stdin"])
+        self.assertEqual(run.call_args.kwargs["input"], "secret123\n")
 
     def test_pkexec_failures(self):
         cases = [
@@ -306,7 +321,7 @@ class BackendTests(unittest.TestCase):
         with mock.patch.object(backend.subprocess, "run", return_value=completed(out=json.dumps(payload))) as run:
             result = self.b.secrets()
         self.assertEqual(result.data["password"], "p4ssword")
-        self.assertEqual(run.call_args[0][0][2:], ["config", "--json", "--show-password"])
+        self.assertEqual(run.call_args[0][0][2:], ["read-password"])
         with mock.patch.object(backend.subprocess, "run", return_value=completed(out="not json")):
             self.assertFalse(self.b.secrets().ok)
 
@@ -340,7 +355,7 @@ class BackendTests(unittest.TestCase):
                 ),
             ):
                 call()
-                self.assertEqual(run.call_args[0][0][2:], tail)
+                self.assertEqual(run.call_args[0][0][2:], ["manage", *tail])
         self.assertFalse(backend.TwinfiBackend("/nonexistent/twinfi").available())
 
 

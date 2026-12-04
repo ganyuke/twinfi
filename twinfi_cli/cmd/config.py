@@ -7,6 +7,7 @@ import json
 import sys
 from typing import Dict, Optional
 
+from .. import state
 from ..config import model, store
 from ..core import lock, output
 from ..core.errors import UsageError
@@ -47,10 +48,16 @@ def display(key: str, value) -> Optional[str]:
     return value or None
 
 
-def apply_settings(settings: Dict[str, Optional[str]], quiet: bool = False) -> dict:
+def apply_settings(
+    settings: Dict[str, Optional[str]], quiet: bool = False, expected_profile: Optional[str] = None
+) -> dict:
     """Validate everything first, then save once, under the lock."""
     with lock.command_lock("config"):
         config = store.load()
+        previous_name = model.active_name(config)
+        previous = model.active_profile(config)
+        if expected_profile is not None and expected_profile != previous_name:
+            raise UsageError("The active profile changed. Try again.")
         if "active_profile" in settings:
             name = settings.pop("active_profile")
             if not name:
@@ -59,6 +66,11 @@ def apply_settings(settings: Dict[str, Optional[str]], quiet: bool = False) -> d
         for key, value in settings.items():
             model.set_field(config, key, value)
         store.save(config)
+        if previous_name != model.active_name(config) or previous != model.active_profile(config):
+            live = state.load()
+            if live is not None and not live.settings_pending:
+                live.settings_pending = True
+                state.save(live)
     if not quiet:
         for key in settings:
             if key == "password":
@@ -103,7 +115,7 @@ def cmd_config(args) -> int:
     if settings:
         hotspot.require_root("Changing the configuration")
         output.head("twinfi — Configuration")
-        config = apply_settings(settings)
+        config = apply_settings(settings, expected_profile=getattr(args, "expect_profile", None))
         if args.generate_password:
             output.reveal_secret("New password", config["password"])
         if hotspot.current():

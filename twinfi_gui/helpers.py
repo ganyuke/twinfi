@@ -51,7 +51,7 @@ CHANNELS = {
 
 def channel_options(band: str) -> list:
     """(value, label) choices for the channel setting on ``band``, "auto" first."""
-    return [("auto", "Automatic (least crowded)")] + [(c, f"Channel {c}") for c in CHANNELS.get(band, CHANNELS["bg"])]
+    return [("auto", "Automatic")] + [(c, c) for c in CHANNELS.get(band, CHANNELS["bg"])]
 
 
 def index_of(options: list, value) -> int:
@@ -138,25 +138,44 @@ def capability_rows(detect: dict) -> list:
     cap = detect.get("capability") or {}
     if not cap:
         return []
+    ap = bool(cap.get("supports_ap"))
+    concurrent = bool(cap.get("ap_sta"))
     rows = [
-        ("Hotspot (AP mode)", "The card can act as an access point", cap.get("supports_ap")),
-        ("Keep Wi-Fi while hosting", "Hotspot and Wi-Fi connection at the same time", cap.get("ap_sta")),
+        (
+            "Create a Hotspot",
+            "Can broadcast a standard Wi-Fi hotspot." if ap else "Cannot broadcast a standard Wi-Fi hotspot.",
+            ap,
+        ),
+        (
+            "Keep Wi-Fi Connected",
+            "Can stay connected to Wi-Fi while hosting."
+            if concurrent
+            else "Cannot stay connected to Wi-Fi in standard hotspot mode.",
+            concurrent,
+        ),
     ]
-    if cap.get("ap_sta"):
+    if concurrent:
         p2p_ready = (detect.get("methods") or {}).get("p2p") == "ready"
-        own_channel = not cap.get("same_channel_required") or p2p_ready
-        subtitle = "Hotspot may use a different channel than your Wi-Fi"
-        if cap.get("same_channel_required") and own_channel:
-            subtitle += " (as a Wi-Fi Direct group)"
-        rows.append(("Independent channel", subtitle, bool(own_channel)))
+        same_channel = cap.get("same_channel_required")
+        if not same_channel:
+            subtitle = "Can host on a different channel from the Wi-Fi connection."
+        elif p2p_ready:
+            subtitle = "Can host on a different channel using Wi-Fi Direct."
+        else:
+            subtitle = "Cannot host on a different channel from the Wi-Fi connection."
+        rows.append(("Use a Separate Channel", subtitle, not same_channel or p2p_ready))
     if "ap_frequencies" in cap:
         five_ghz = any(f >= 5000 for f in cap["ap_frequencies"])
-        rows.append(("Hotspot on 5 GHz", "Some 5 GHz channels allow starting a network", five_ghz))
-    for name, state in (detect.get("methods") or {}).items():
-        label = {"hostapd": "hostapd (client management)", "p2p": "Wi-Fi Direct (own channel)"}.get(
-            name, "NetworkManager"
+        subtitle = (
+            "Can start a hotspot on at least one 5 GHz channel." if five_ghz else "Cannot start a hotspot on any 5 GHz channel."
         )
-        rows.append((label, "Ready" if state == "ready" else state.capitalize(), state == "ready"))
+        rows.append(("Host on 5 GHz", subtitle, five_ghz))
+    for name, state in (detect.get("methods") or {}).items():
+        method = {"hostapd": "hostapd", "p2p": "Wi-Fi Direct"}.get(name, "NetworkManager")
+        subtitle = (
+            "Has the software needed for this method." if state == "ready" else state[:1].upper() + state[1:]
+        )
+        rows.append((f"Use {method}", subtitle, state == "ready"))
     return rows
 
 

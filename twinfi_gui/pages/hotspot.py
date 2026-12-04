@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from gi.repository import Adw, Gtk
 
-from ..compat import copy_to_clipboard, esc, switch_row
+from ..compat import OutputDialog, copy_to_clipboard, esc, switch_row
 from ..helpers import band_label, hero_text, uplink
 
 
 class HotspotPage:
     def __init__(self, window):
         self.window = window
-        self._updating = False
-        self._profiles: list = []
         self.widget = Adw.PreferencesPage()
 
         # ── hero ──────────────────────────────────────────────────────────────
@@ -56,27 +54,14 @@ class HotspotPage:
             self.details.add(row)
         self.widget.add(self.details)
 
-        # ── why it runs this way (while running) ──────────────────────────────
-        self.why = Adw.PreferencesGroup(
-            title="Why it runs this way",
-            description="What twinfi chose, and any setting it couldn't follow. Also in /var/log/twinfi.log.",
-        )
-        self.why_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6, margin_bottom=6)
-        self.why.add(self.why_box)
-        self.widget.add(self.why)
-        self._notes: list = []
+        self._log: list[str] = []
 
         # ── options (while stopped) ───────────────────────────────────────────
         self.options = Adw.PreferencesGroup(title="Options")
-        self.profile_row = Adw.ComboRow(title="Profile", subtitle="Network name and password to use")
-        self.profile_model = Gtk.StringList()
-        self.profile_row.set_model(self.profile_model)
-        self.profile_row.connect("notify::selected", self._on_profile_selected)
         self.allow_row, self.allow_switch = switch_row(
             "Allow disconnecting Wi-Fi",
             "Only for cards that can't host while connected. Wi-Fi drops while the hotspot runs.",
         )
-        self.options.add(self.profile_row)
         self.options.add(self.allow_row)
         self.widget.add(self.options)
 
@@ -101,9 +86,9 @@ class HotspotPage:
         self.toggle.set_sensitive(not self.window.busy)
 
         self._update_note(data, detect)
-        self._update_why((hotspot or {}).get("notes") or [])
+        if hotspot:
+            self._log = hotspot.get("notes") or []
         self.details.set_visible(bool(hotspot))
-        self.options.set_visible(bool(data) and not hotspot)
         if hotspot:
             self.ssid_row.set_subtitle(esc(hotspot["ssid"]))
             self.channel_row.set_subtitle(f"{band_label(hotspot['band'])}, channel {hotspot['channel']}")
@@ -111,25 +96,14 @@ class HotspotPage:
             self.iface_row.set_subtitle(esc(f"{hotspot['ap_interface']} ({hotspot['method']})"))
             self.addr_row.set_visible(bool(hotspot.get("subnet")))
             self.addr_row.set_subtitle(esc(hotspot.get("subnet") or ""))
-        self._update_profiles(data.get("config") or {})
 
         cap = (detect or {}).get("capability") or {}
         self.allow_row.set_visible(not cap or not cap.get("ap_sta"))
-        has_options = self.profile_row.get_visible() or self.allow_row.get_visible()
-        self.options.set_visible(bool(data) and not hotspot and has_options)
+        self.options.set_visible(bool(data) and not hotspot and self.allow_row.get_visible())
 
-    def _update_why(self, notes: list) -> None:
-        self.why.set_visible(bool(notes))
-        if notes == self._notes:
-            return
-        self._notes = list(notes)
-        child = self.why_box.get_first_child()
-        while child is not None:
-            self.why_box.remove(child)
-            child = self.why_box.get_first_child()
-        for note in notes:
-            label = Gtk.Label(label=note, xalign=0, wrap=True, selectable=True)
-            self.why_box.append(label)
+    def show_log(self) -> None:
+        text = "\n\n".join(self._log) or "No startup details yet"
+        OutputDialog(self.window, "Hotspot Log", text).present()
 
     def _update_note(self, data: dict, detect: dict) -> None:
         for cls in ("success", "warning", "dim-label"):
@@ -149,20 +123,6 @@ class HotspotPage:
         self.note.add_css_class(cls)
         self.note.set_visible(bool(text))
 
-    def _update_profiles(self, config: dict) -> None:
-        names = config.get("profiles") or []
-        active = config.get("active_profile")
-        self._updating = True
-        try:
-            if names != self._profiles:
-                self.profile_model.splice(0, self.profile_model.get_n_items(), names)
-                self._profiles = list(names)
-            if active in names:
-                self.profile_row.set_selected(names.index(active))
-            self.profile_row.set_visible(len(names) > 1)
-        finally:
-            self._updating = False
-
     # ── actions ───────────────────────────────────────────────────────────────
 
     def toggle_hotspot(self) -> None:
@@ -173,15 +133,6 @@ class HotspotPage:
         else:
             allow = self.allow_switch.get_active()
             self.window.run_privileged(lambda: self.window.backend.start(allow_disconnect=allow))
-
-    def _on_profile_selected(self, *_):
-        if self._updating:
-            return
-        index = self.profile_row.get_selected()
-        if 0 <= index < len(self._profiles):
-            name = self._profiles[index]
-            if name != (self.window.data.get("config") or {}).get("active_profile"):
-                self.window.run_privileged(lambda: self.window.backend.use_profile(name))
 
     def _copy_ssid(self) -> None:
         hotspot = self.window.data.get("hotspot") or {}

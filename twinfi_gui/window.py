@@ -43,9 +43,12 @@ class TwinfiWindow(Adw.ApplicationWindow):
         header = Adw.HeaderBar()
         tab_bar = adaptive_tabs(self, header, self.stack)
         self.spinner = Spinner()
+        self.spinner.widget.set_margin_start(8)
+        self.spinner.widget.set_valign(Gtk.Align.CENTER)
         header.pack_start(self.spinner.widget)
         menu = Gio.Menu()
         menu.append("Refresh", "win.refresh")
+        menu.append("Open Hotspot Log", "win.hotspot-log")
         menu.append("About twinfi", "app.about")
         menu.append("Quit", "app.quit")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu"))
@@ -57,6 +60,9 @@ class TwinfiWindow(Adw.ApplicationWindow):
         refresh = Gio.SimpleAction.new("refresh", None)
         refresh.connect("activate", lambda *_: self.refresh())
         self.add_action(refresh)
+        hotspot_log = Gio.SimpleAction.new("hotspot-log", None)
+        hotspot_log.connect("activate", lambda *_: self.hotspot_page.show_log())
+        self.add_action(hotspot_log)
 
         self.refresh()
         self.run_async(self.backend.detect, self._on_detect)
@@ -79,9 +85,10 @@ class TwinfiWindow(Adw.ApplicationWindow):
         self.busy = busy
         self.spinner.set_busy(busy)
         self.hotspot_page.toggle.set_sensitive(not busy)
+        self.settings_page.update_network_controls()
         self.update_tray()
 
-    def run_privileged(self, work, on_success=None) -> None:
+    def run_privileged(self, work, on_success=None, on_finish=None) -> None:
         """Run a privileged backend call, show its outcome as a toast and refresh."""
         if self.busy:
             self.toast("Please wait for the current action to finish.")
@@ -94,6 +101,8 @@ class TwinfiWindow(Adw.ApplicationWindow):
                 self.toast(result.message)
             if result.ok and on_success:
                 on_success()
+            if on_finish:
+                on_finish(result)
             self.refresh()
 
         self.run_async(work, done)
@@ -105,13 +114,15 @@ class TwinfiWindow(Adw.ApplicationWindow):
         return True
 
     def refresh(self) -> None:
-        if self._refreshing:
+        if self._refreshing or self.busy:
             return
         self._refreshing = True
         self.run_async(self.backend.status, self._on_status)
 
     def _on_status(self, data: dict) -> None:
         self._refreshing = False
+        if self.busy:
+            return
         self.data = data or {}
         for page in self.pages:
             page.update(self.data, self.detect)

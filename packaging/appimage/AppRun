@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+appdir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+if [ "${1:-}" = "--version" ]; then
+    exec /usr/bin/python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); from twinfi_cli import __version__; print(__version__)' "$appdir/usr/lib/twinfi"
+fi
+
+# Resolve the host CLI from system installation directories for polkit.
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
+
+if ! /usr/bin/python3 -I -B -c 'import gi; gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); from gi.repository import Gtk, Adw'; then
+    echo 'Twinfi requires system Python 3.10+, PyGObject, GTK 4 and libadwaita.' >&2
+    exit 1
+fi
+exec /usr/bin/python3 -I -B -c '
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+from twinfi_gui.app import main
+main()
+' "$appdir/usr/lib/twinfi" "$@"

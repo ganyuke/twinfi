@@ -138,6 +138,16 @@ class UpdateTests(unittest.TestCase):
         self.assertIn("pipx upgrade", err)
         self.visible.assert_not_called()
 
+    def test_rpm_update_and_uninstall_use_dnf(self):
+        self.installed("rpm")
+        with mock.patch.object(installation, "latest_release") as latest:
+            for command in ("update", "uninstall"):
+                code, _, err = run_cli(command)
+                self.assertEqual(code, 1)
+                self.assertIn("sudo dnf", err)
+        latest.assert_not_called()
+        self.visible.assert_not_called()
+
     def test_up_to_date(self):
         self.installed("pacman")
         with mock.patch.object(

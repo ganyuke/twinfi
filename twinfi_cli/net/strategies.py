@@ -179,6 +179,8 @@ class HostapdStrategy(Strategy):
         fsutil.atomic_write(paths.HOSTAPD_CONF, hostapd.render(cfg), mode=0o600)
         tx.on_rollback("remove hostapd.conf", lambda: fsutil.remove(paths.HOSTAPD_CONF))
 
+        hostapd.label_runtime(has_allowlist=accept_file is not None)
+
         hostapd_d = hostapd_daemon()
         sup.start(hostapd_d)
         tx.on_rollback("stop hostapd", lambda: sup.stop(hostapd_d))

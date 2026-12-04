@@ -220,7 +220,7 @@ pages/        one class per tab, each builds its widgets and exposes update(data
   settings.py   network settings, profiles, start at boot and login, hardware report
 share.py      Share dialog (QR code + password)
 compat.py     newest libadwaita widget when available, fallback otherwise
-backend.py    runs `twinfi … --json` and `pkexec twinfi …` (no GTK, unit-tested)
+backend.py    runs `twinfi … --json` and `pkexec twinfi-manage manage …` (no GTK, unit-tested)
 helpers.py    pure formatting / text logic (no GTK, unit-tested)
 ```
 
@@ -243,17 +243,18 @@ sequenceDiagram
         W->>W: page.update(data) for each tab
     end
     W->>T: run_privileged(start)
-    T->>C: pkexec /usr/bin/twinfi start (secrets via stdin)
+    T->>C: pkexec /usr/bin/twinfi-manage manage start (secrets via stdin)
     C-->>T: exit code + message
     T-->>W: toast, then refresh
 ```
 
 **Changes** go through `window.run_privileged(work)`. It shows the spinner,
-runs `pkexec /usr/bin/twinfi <args>` in a thread, shows the outcome as a toast
+runs `pkexec /usr/bin/twinfi-manage manage <args>` in a thread, shows the outcome as a toast
 and refreshes. Only one privileged action runs at a time. Secrets (new
 passwords, the password fetched for Share) travel over stdin and stdout,
-never argv. The polkit action `com.github.twinfi.manage` (`auth_admin_keep`)
-names twinfi in the prompt and remembers authentication for a few minutes.
+never argv. The polkit action `com.github.twinfi.manage` briefly remembers
+administrator approval in an active session. Share uses the helper’s
+`read-password` entry point with its own polkit action and fresh authorization.
 
 **System tray.** `libayatana-appindicator` is built on GTK 3 and can't load
 next to GTK 4, so `tray.py` implements the two D-Bus interfaces itself: it

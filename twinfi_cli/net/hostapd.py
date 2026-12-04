@@ -4,10 +4,25 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Optional
 
 from ..core import paths, shell
 from .channels import Channel
+
+
+SELINUX_ENFORCE = Path("/sys/fs/selinux/enforce")
+
+
+def label_runtime(has_allowlist: bool) -> None:
+    """Label just the files and socket directory used by confined hostapd."""
+    if not SELINUX_ENFORCE.is_file():
+        return
+    paths.HOSTAPD_CTRL_DIR.mkdir(mode=0o700, exist_ok=True)
+    files = [str(paths.HOSTAPD_CTRL_DIR), str(paths.HOSTAPD_CONF)]
+    if has_allowlist:
+        files.append(str(paths.HOSTAPD_ACCEPT))
+    shell.run(["chcon", "-t", "hostapd_var_run_t", "--", *files]).check("Labeling hostapd runtime files for SELinux")
 
 
 @dataclass

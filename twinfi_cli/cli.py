@@ -72,6 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="Machine-readable output")
 
     sub.add_parser("stop", help="Stop the hotspot")
+    sub.add_parser("restart", help="Restart the hotspot with the saved settings")
 
     p = sub.add_parser("run", help="Start and supervise the hotspot in the foreground (used by the service)")
     start_options(p)
@@ -103,6 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("config", help="View or change the active profile's settings")
     p.add_argument("--set", metavar="KEY=VALUE", action="append", help="Set a value (repeatable)")
+    p.add_argument("--expect-profile", help=argparse.SUPPRESS)
     p.add_argument("--password-stdin", action="store_true", help="Read the new password from stdin/prompt")
     p.add_argument("--generate-password", action="store_true", help="Set a new random password")
     p.add_argument("--show-password", action="store_true", help="Show the password (root)")
@@ -115,11 +117,17 @@ def build_parser() -> argparse.ArgumentParser:
     psub.add_parser("list", help="List profiles")
     c = psub.add_parser("show", help="Show a profile")
     c.add_argument("name", nargs="?")
+    c.add_argument("--json", action="store_true", help="Machine-readable output")
     c = psub.add_parser("use", help="Switch the active profile")
     c.add_argument("name")
     c = psub.add_parser("create", help="Create a profile")
     c.add_argument("name")
     c.add_argument("--from", dest="from_profile", help="Copy from this profile (default: active)")
+    update = psub.add_parser("update", help="Change an inactive profile")
+    update.add_argument("name")
+    for editor in (c, update):
+        editor.add_argument("--set", metavar="KEY=VALUE", action="append", help="Set a value (repeatable)")
+        editor.add_argument("--password-stdin", action="store_true", help="Read the new password from stdin")
     c = psub.add_parser("delete", help="Delete a profile")
     c.add_argument("name")
 
@@ -144,6 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
 REQUIRED_TOOLS = {
     "detect": ("iw",),
     "start": ("iw", "ip"),
+    "restart": ("iw", "ip"),
     "run": ("iw", "ip"),
     "recommend": ("iw",),
 }
@@ -156,6 +165,7 @@ def _handler(command: str):
         "detect": detect.cmd_detect,
         "start": hotspot.cmd_start,
         "stop": hotspot.cmd_stop,
+        "restart": hotspot.cmd_restart,
         "run": hotspot.cmd_run,
         "status": status.cmd_status,
         "clients": clients.cmd_clients,

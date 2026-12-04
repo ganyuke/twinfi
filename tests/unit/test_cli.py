@@ -1,4 +1,5 @@
 import io
+import json
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
@@ -6,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tests.support import FakeShell, as_root, isolate_paths
-from twinfi_cli import cli
-from twinfi_cli.cmd import completion, detect, service, usb
+from twinfi_cli import cli, state
+from twinfi_cli.cmd import completion, detect, hotspot, service, usb
 from twinfi_cli.core import paths
 from twinfi_cli.core.shell import Result as shell_result
 from twinfi_cli.hw import capability
@@ -50,11 +51,55 @@ class CliTests(unittest.TestCase):
         self.assertTrue(args.allow_disconnect)
 
 
+class NetworkSettingsTests(unittest.TestCase):
+    def setUp(self):
+        isolate_paths(self)
+        as_root(self)
+        FakeShell(tools=["iw", "ip"]).install(self)
+
+    def test_saved_settings_mark_a_running_hotspot_for_restart(self):
+        active = state.HotspotState("nmcli", "wlan0", "wlan0_ap", "twinfi-hotspot", 6, "bg", False)
+        state.save(active)
+        self.assertEqual(run_cli("config", "--expect-profile", "wrong", "--set", "ssid=Guest")[0], 2)
+        self.assertFalse(state.load().settings_pending)
+        self.assertEqual(run_cli("config", "--expect-profile", "default", "--set", "ssid=Guest")[0], 0)
+        self.assertTrue(state.load().settings_pending)
+
+    def test_profiles_are_created_and_edited_without_switching_the_current_profile(self):
+        self.assertEqual(run_cli("profile", "create", "guest", "--from", "default", "--set", "ssid=Guest")[0], 0)
+        code, out, _ = run_cli("profile", "show", "guest", "--json")
+        self.assertEqual(code, 0)
+        profile = json.loads(out)
+        self.assertFalse(profile["current"])
+        self.assertNotIn("password", profile["settings"])
+        self.assertEqual(profile["settings"]["ssid"], "Guest")
+        self.assertEqual(run_cli("profile", "update", "guest", "--set", "hidden=yes")[0], 0)
+        self.assertEqual(run_cli("profile", "update", "default", "--set", "hidden=yes")[0], 2)
+        self.assertEqual(run_cli("profile", "delete", "default")[0], 2)
+        self.assertEqual(run_cli("profile", "use", "guest")[0], 0)
+        self.assertEqual(run_cli("profile", "delete", "guest")[0], 2)
+        self.assertEqual(run_cli("profile", "use", "default")[0], 0)
+        self.assertEqual(run_cli("profile", "delete", "guest")[0], 0)
+
+    def test_restart_stops_then_starts_in_one_cli_call(self):
+        current = SimpleNamespace(method="nmcli")
+        calls = mock.Mock()
+        with (
+            mock.patch.object(hotspot.hotspot, "with_running_state", return_value=current),
+            mock.patch.object(hotspot.guard, "available", return_value=False),
+            mock.patch.object(hotspot, "cmd_stop", calls.stop),
+            mock.patch.object(hotspot, "cmd_start", calls.start),
+        ):
+            calls.start.return_value = 0
+            self.assertEqual(run_cli("restart")[0], 0)
+        self.assertEqual([call[0] for call in calls.mock_calls], ["stop", "start"])
+
+
 class CompletionTests(unittest.TestCase):
     def test_spec_covers_every_command_and_nested_action(self):
         spec = completion.spec(cli.build_parser())
         self.assertIn("clients", spec)
-        self.assertEqual(spec["profile"][2], ["list", "show", "use", "create", "delete"])
+        self.assertEqual(spec["profile"][2], ["list", "show", "use", "create", "update", "delete"])
         self.assertEqual(spec["completion"][2], ["bash", "zsh", "fish"])
         self.assertIn("--allow-disconnect", spec["start"][1])
         self.assertNotIn("--disconnect", spec["status"][1])  # hidden deprecated flag
