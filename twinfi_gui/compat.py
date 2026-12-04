@@ -134,6 +134,12 @@ class EntryField:
     def connect_changed(self, callback) -> None:
         self._entry.connect("changed", lambda *_: callback())
 
+    def connect_commit(self, callback) -> None:
+        focus = Gtk.EventControllerFocus()
+        focus.connect("leave", lambda *_: callback())
+        self._entry.add_controller(focus)
+        self._entry.connect("entry-activated" if HAS_ENTRY_ROW else "activate", lambda *_: callback())
+
 
 def switch_row(title: str, subtitle: str = ""):
     """Returns ``(row, toggle)``; ``toggle`` has ``active`` / ``get_active`` / ``notify::active``."""
@@ -145,6 +151,21 @@ def switch_row(title: str, subtitle: str = ""):
     row.add_suffix(switch)
     row.set_activatable_widget(switch)
     return row, switch
+
+
+def preferences_group_with_action(title: str, action: Gtk.Widget) -> Adw.PreferencesGroup:
+    group = Adw.PreferencesGroup()
+    if hasattr(group, "set_header_suffix"):
+        group.set_title(title)
+        group.set_header_suffix(action)
+    else:
+        header = Gtk.Box(spacing=12)
+        label = Gtk.Label(label=title, xalign=0, hexpand=True)
+        label.add_css_class("heading")
+        header.append(label)
+        header.append(action)
+        group.add(header)
+    return group
 
 
 def button_row(title: str, on_activate, style: str = "", subtitle: str = ""):
@@ -183,9 +204,12 @@ class Spinner:
 class Dialog:
     """A titled dialog: adaptive Adw.Dialog (bottom sheet on phones) or a modal window."""
 
-    def __init__(self, parent: Gtk.Window, title: str, child: Gtk.Widget, width: int = 360, height: int = -1):
+    def __init__(
+        self, parent: Gtk.Window, title: str, child: Gtk.Widget, width: int = 360, height: int = -1,
+        *, header: Adw.HeaderBar | None = None,
+    ):
         self.parent = parent
-        content = toolbar(Adw.HeaderBar(), child)
+        content = toolbar(header if header is not None else Adw.HeaderBar(), child)
         if HAS_DIALOG:
             self.widget = Adw.Dialog(title=title, content_width=width, content_height=height)
             self.widget.set_child(content)
@@ -199,6 +223,9 @@ class Dialog:
                 resizable=False,
             )
             self.widget.set_content(content)
+
+    def close(self) -> None:
+        self.widget.close()
 
     def present(self) -> None:
         if HAS_DIALOG:

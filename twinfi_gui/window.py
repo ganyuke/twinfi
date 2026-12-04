@@ -79,9 +79,10 @@ class TwinfiWindow(Adw.ApplicationWindow):
         self.busy = busy
         self.spinner.set_busy(busy)
         self.hotspot_page.toggle.set_sensitive(not busy)
+        self.settings_page.update_network_controls()
         self.update_tray()
 
-    def run_privileged(self, work, on_success=None) -> None:
+    def run_privileged(self, work, on_success=None, on_finish=None) -> None:
         """Run a privileged backend call, show its outcome as a toast and refresh."""
         if self.busy:
             self.toast("Please wait for the current action to finish.")
@@ -94,6 +95,8 @@ class TwinfiWindow(Adw.ApplicationWindow):
                 self.toast(result.message)
             if result.ok and on_success:
                 on_success()
+            if on_finish:
+                on_finish(result)
             self.refresh()
 
         self.run_async(work, done)
@@ -105,13 +108,15 @@ class TwinfiWindow(Adw.ApplicationWindow):
         return True
 
     def refresh(self) -> None:
-        if self._refreshing:
+        if self._refreshing or self.busy:
             return
         self._refreshing = True
         self.run_async(self.backend.status, self._on_status)
 
     def _on_status(self, data: dict) -> None:
         self._refreshing = False
+        if self.busy:
+            return
         self.data = data or {}
         for page in self.pages:
             page.update(self.data, self.detect)

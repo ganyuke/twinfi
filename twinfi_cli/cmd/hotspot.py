@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from ..core import output
+from ..core import output, shell
 from ..core.output import C
 from ..hw import interfaces
 from ..services import guard, hotspot, watch
@@ -89,6 +89,17 @@ def cmd_stop(args) -> int:
         output.ok(f"Hotspot '{st.ssid}' on {st.ap_interface} stopped.")
     output.blank()
     return 0
+
+
+def cmd_restart(args) -> int:
+    current = hotspot.with_running_state("Restarting the hotspot")
+    if guard.available() and shell.run(["systemctl", "is-active", "--quiet", guard.SERVICE_UNIT]).ok:
+        shell.run(["systemctl", "restart", guard.SERVICE_UNIT], timeout=90).check("Restarting the hotspot service")
+        return 0
+    args.allow_disconnect = current.method == "nmcli-single"
+    args.json = False
+    cmd_stop(args)
+    return cmd_start(args)
 
 
 def cmd_run(args) -> int:

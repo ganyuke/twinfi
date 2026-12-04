@@ -14,7 +14,7 @@ def _allows_settings(args: list[str], *, empty: bool = False) -> bool:
     password = args[-1:] == ["--password-stdin"]
     if password:
         args = args[:-1]
-    return (bool(args) or empty) and len(args) % 2 == 0 and all(
+    return (bool(args) or password or empty) and len(args) % 2 == 0 and all(
         flag == "--set" and "=" in setting and setting.partition("=")[0] in SETTINGS
         for flag, setting in zip(args[::2], args[1::2])
     )
@@ -24,7 +24,7 @@ def allowed(argv: list[str]) -> bool:
     if not argv:
         return False
     command, *args = argv
-    if command in {"stop", "enable", "disable"}:
+    if command in {"stop", "restart", "enable", "disable"}:
         return not args
     if command == "start":
         return args in ([], ["--allow-disconnect"])
@@ -43,6 +43,10 @@ def allowed(argv: list[str]) -> bool:
         return False
     if args == ["--json", "--show-password"]:
         return True
+    if args[:1] == ["--expect-profile"]:
+        if len(args) < 3 or not args[1] or args[1].startswith("-"):
+            return False
+        args = args[2:]
     return _allows_settings(args)
 
 def run() -> None:

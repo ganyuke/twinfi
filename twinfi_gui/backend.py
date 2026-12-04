@@ -136,6 +136,9 @@ class TwinfiBackend:
     def stop(self) -> Result:
         return self.privileged("stop", success="Hotspot stopped.")
 
+    def restart(self) -> Result:
+        return self.privileged("restart", success="Hotspot restarted.")
+
     def secrets(self) -> Result:
         """Active profile settings including the password (asks for authentication)."""
         result = self.privileged("config", "--json", "--show-password", success="")
@@ -156,25 +159,30 @@ class TwinfiBackend:
         method: str = "auto",
         channel: str = "auto",
     ) -> Result:
-        args = ["config", "--set", f"ssid={ssid}", "--set", f"band={band}", "--set", f"interface={interface or 'auto'}"]
-        args += [
-            "--set",
-            f"hidden={'yes' if hidden else 'no'}",
-            "--set",
-            f"method={method}",
-            "--set",
-            f"channel={channel}",
-        ]
-        if password:
-            args.append("--password-stdin")
-        return self.privileged(*args, stdin=password + "\n" if password else None, success="Settings saved.")
+        return self.set_config(
+            {
+                "ssid": ssid,
+                "band": band,
+                "interface": interface or "auto",
+                "hidden": "yes" if hidden else "no",
+                "method": method,
+                "channel": channel,
+            },
+            password=password,
+        )
 
-    def set_config(self, changes: dict, success: str = "Settings saved.") -> Result:
-        """Save some settings of the active profile, e.g. {"band": "a"}."""
+    def set_config(
+        self, changes: dict, success: str = "Settings saved.", *, profile: Optional[str] = None, password: str = ""
+    ) -> Result:
+        """Save settings, sending a changed password through stdin."""
         args = ["config"]
+        if profile is not None:
+            args += ["--expect-profile", profile]
         for key, value in changes.items():
             args += ["--set", f"{key}={value}"]
-        return self.privileged(*args, success=success)
+        if password:
+            args.append("--password-stdin")
+        return self.privileged(*args, stdin=password + "\n" if password else None, success=success)
 
     def use_profile(self, name: str) -> Result:
         return self.privileged("profile", "use", name, success=f"Using profile “{name}”.")

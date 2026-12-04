@@ -10,9 +10,11 @@ class DesktopHelperTests(unittest.TestCase):
             ["start"],
             ["start", "--allow-disconnect"],
             ["stop"],
+            ["restart"],
             ["enable"],
             ["disable"],
             ["config", "--json", "--show-password"],
+            ["config", "--expect-profile", "guest", "--password-stdin"],
             ["config", "--set", "ssid=Office=Guest", "--set", "band=a", "--password-stdin"],
             ["profile", "create", "guest"],
             ["profile", "use", "guest"],
@@ -36,6 +38,8 @@ class DesktopHelperTests(unittest.TestCase):
             ["clients", "list"],
             ["config", "--set", "password=secret"],
             ["config", "--set", "ssid=Guest", "--show-password"],
+            ["restart", "--allow-disconnect"],
+            ["config", "--expect-profile", "guest", "--show-password"],
         ):
             with self.subTest(argv=argv), patch.object(manage.sys, "argv", ["twinfi-manage", *argv]):
                 with patch.object(manage.cli, "main") as main, patch("sys.stderr"):

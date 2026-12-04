@@ -294,6 +294,12 @@ class BackendTests(unittest.TestCase):
         self.assertIn("method=p2p", run.call_args[0][0])
         self.assertIn("channel=157", run.call_args[0][0])
 
+    def test_password_change_sends_only_the_secret_over_stdin(self):
+        with mock.patch.object(backend.subprocess, "run", return_value=completed()) as run:
+            self.assertTrue(self.b.set_config({}, profile="guest", password="secret123").ok)
+        self.assertEqual(run.call_args[0][0][2:], ["config", "--expect-profile", "guest", "--password-stdin"])
+        self.assertEqual(run.call_args.kwargs["input"], "secret123\n")
+
     def test_pkexec_failures(self):
         cases = [
             (completed(126), "Authentication cancelled."),

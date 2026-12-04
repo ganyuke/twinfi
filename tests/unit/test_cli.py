@@ -6,8 +6,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tests.support import FakeShell, as_root, isolate_paths
-from twinfi_cli import cli
-from twinfi_cli.cmd import completion, detect, service, usb
+from twinfi_cli import cli, state
+from twinfi_cli.cmd import completion, detect, hotspot, service, usb
 from twinfi_cli.core import paths
 from twinfi_cli.core.shell import Result as shell_result
 from twinfi_cli.hw import capability
@@ -48,6 +48,34 @@ class CliTests(unittest.TestCase):
     def test_force_is_alias_for_allow_disconnect(self):
         args = cli.build_parser().parse_args(["start", "--force"])
         self.assertTrue(args.allow_disconnect)
+
+
+class NetworkSettingsTests(unittest.TestCase):
+    def setUp(self):
+        isolate_paths(self)
+        as_root(self)
+        FakeShell(tools=["iw", "ip"]).install(self)
+
+    def test_saved_settings_mark_a_running_hotspot_for_restart(self):
+        active = state.HotspotState("nmcli", "wlan0", "wlan0_ap", "twinfi-hotspot", 6, "bg", False)
+        state.save(active)
+        self.assertEqual(run_cli("config", "--expect-profile", "wrong", "--set", "ssid=Guest")[0], 2)
+        self.assertFalse(state.load().settings_pending)
+        self.assertEqual(run_cli("config", "--expect-profile", "default", "--set", "ssid=Guest")[0], 0)
+        self.assertTrue(state.load().settings_pending)
+
+    def test_restart_stops_then_starts_in_one_cli_call(self):
+        current = SimpleNamespace(method="nmcli")
+        calls = mock.Mock()
+        with (
+            mock.patch.object(hotspot.hotspot, "with_running_state", return_value=current),
+            mock.patch.object(hotspot.guard, "available", return_value=False),
+            mock.patch.object(hotspot, "cmd_stop", calls.stop),
+            mock.patch.object(hotspot, "cmd_start", calls.start),
+        ):
+            calls.start.return_value = 0
+            self.assertEqual(run_cli("restart")[0], 0)
+        self.assertEqual([call[0] for call in calls.mock_calls], ["stop", "start"])
 
 
 class CompletionTests(unittest.TestCase):

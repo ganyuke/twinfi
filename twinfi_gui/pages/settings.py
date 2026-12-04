@@ -2,72 +2,50 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, Gtk, Pango
+from gi.repository import Adw, GLib, Gtk, Pango
 
-from ..compat import EntryField, OutputDialog, button_row, esc, switch_row
+from ..compat import EntryField, OutputDialog, button_row, esc, preferences_group_with_action, switch_row
 from ..helpers import (
     APP_ID,
     AUTOSTART_INITS,
     BANDS,
     METHODS,
     capability_rows,
-    channel_options,
     index_of,
     load_gui_prefs,
     login_entry_path,
     save_gui_prefs,
     set_login_start,
 )
+from ..network_fields import NetworkFields, show_password_dialog
 
 
 class SettingsPage:
     def __init__(self, window):
         self.window = window
         self._synced: dict = {}
+        self._profile = None
+        self._save_source = 0
+        self._restart_pending = False
         self._ifaces: list = []
         self._updating = False
         self._hw_rows: list = []
         self.widget = Adw.PreferencesPage()
 
         # ── network ───────────────────────────────────────────────────────────
-        net = Adw.PreferencesGroup(
-            title="Network",
-            description="Saved to the active profile. Leave the password empty to keep it. "
-            "Restart the hotspot to apply changes.",
-        )
-        self.ssid = EntryField("Network name")
-        self.password = EntryField("New password", password=True)
-        self.band = Adw.ComboRow(title="Preferred Band", subtitle="Choose a band on supported Wi-Fi cards")
-        self.band.set_model(Gtk.StringList.new([label for _, label in BANDS]))
-        self.band.connect("notify::selected", lambda *_: self._fill_channels())
-        self.channel = Adw.ComboRow(title="Preferred Channel", subtitle="Choose a channel on supported Wi-Fi cards")
-        self.channel_model = Gtk.StringList()
-        self.channel.set_model(self.channel_model)
-        self._channels: list = []
-        self._fill_channels()
-        self.method = Adw.ComboRow(title="Method")
-        self.method.set_model(Gtk.StringList.new([label for _, label, _ in METHODS]))
-        self.method.connect("notify::selected", lambda *_: self._describe_method())
-        self._describe_method()
-        self.iface = Adw.ComboRow(title="Wi-Fi interface")
-        self.iface_model = Gtk.StringList.new(["Automatic"])
-        self.iface.set_model(self.iface_model)
-        self.hidden_row, self.hidden = switch_row(
-            "Hide Hotspot Name", "Hotspot will be hidden from nearby devices’ scans"
-        )
-        save_row, self.save_btn = button_row("Save", self._on_save, style="suggested-action")
-        rows = (
-            self.ssid.widget,
-            self.password.widget,
-            self.band,
-            self.channel,
-            self.method,
-            self.iface,
-            self.hidden_row,
-        )
-        for row in rows + (save_row,):
-            net.add(row)
-        self.widget.add(net)
+        self.restart = Gtk.Button(label="Restart Hotspot", valign=Gtk.Align.CENTER, sensitive=False)
+        self.restart.add_css_class("suggested-action")
+        self.restart.connect("clicked", lambda *_: self.window.run_privileged(self.window.backend.restart))
+        self.network = preferences_group_with_action("Network", self.restart)
+        self.network.set_sensitive(False)
+        self.fields = NetworkFields(self._show_password_dialog)
+        self.fields.ssid.connect_commit(self._commit_network_name)
+        for row in self.fields.rows:
+            self.network.add(row)
+        for row in (self.fields.band, self.fields.channel, self.fields.method, self.fields.iface):
+            row.connect("notify::selected", self._queue_save)
+        self.fields.hidden.connect("notify::active", self._queue_save)
+        self.widget.add(self.network)
 
         # ── profiles ──────────────────────────────────────────────────────────
         profiles = Adw.PreferencesGroup(title="Profiles", description="Switch profiles on the Hotspot tab.")
@@ -136,21 +114,6 @@ class SettingsPage:
 
     # ── updates ───────────────────────────────────────────────────────────────
 
-    def _band(self) -> str:
-        index = self.band.get_selected()
-        return BANDS[index][0] if index < len(BANDS) else "bg"
-
-    def _fill_channels(self) -> None:
-        """The channel list depends on the band; keep the choice when it still exists."""
-        keep = self._channels[self.channel.get_selected()][0] if self._channels else "auto"
-        self._channels = channel_options(self._band())
-        self.channel_model.splice(0, self.channel_model.get_n_items(), [label for _, label in self._channels])
-        self.channel.set_selected(index_of(self._channels, keep))
-
-    def _describe_method(self) -> None:
-        index = self.method.get_selected()
-        self.method.set_subtitle(METHODS[index][2] if index < len(METHODS) else "")
-
     def _sync(self, key, current, value, setter) -> None:
         """Only overwrite a field the user hasn't changed since the last sync."""
         last = self._synced.get(key)
@@ -160,26 +123,35 @@ class SettingsPage:
 
     def update(self, data: dict, detect: dict) -> None:
         config = data.get("config") or {}
+        profile = config.get("active_profile")
+        if profile != self._profile:
+            if self._save_source:
+                GLib.source_remove(self._save_source)
+                self._save_source = 0
+            self._synced.clear()
+            self._profile = profile
+        self._restart_pending = bool((data.get("hotspot") or {}).get("settings_pending"))
+        self.update_network_controls()
         if not config:
             return
         self._updating = True
         try:
-            self._sync("ssid", self.ssid.get_text(), config.get("ssid") or "", self.ssid.set_text)
+            self._sync("ssid", self.fields.ssid.get_text(), config.get("ssid") or "", self.fields.ssid.set_text)
             band_index = 1 if config.get("band") == "a" else 0
-            self._sync("band", self.band.get_selected(), band_index, self.band.set_selected)
-            channel_index = index_of(self._channels, config.get("channel") or "auto")
-            self._sync("channel", self.channel.get_selected(), channel_index, self.channel.set_selected)
+            self._sync("band", self.fields.band.get_selected(), band_index, self.fields.band.set_selected)
+            channel_index = index_of(self.fields.channels, config.get("channel") or "auto")
+            self._sync("channel", self.fields.channel.get_selected(), channel_index, self.fields.channel.set_selected)
             method_index = index_of(METHODS, config.get("method") or "auto")
-            self._sync("method", self.method.get_selected(), method_index, self.method.set_selected)
+            self._sync("method", self.fields.method.get_selected(), method_index, self.fields.method.set_selected)
 
             names = [i["name"] for i in data.get("interfaces") or [] if i.get("type") != "AP"]
             if names != self._ifaces:
-                self.iface_model.splice(1, self.iface_model.get_n_items() - 1, names)
+                self.fields.iface_model.splice(1, self.fields.iface_model.get_n_items() - 1, names)
                 self._ifaces = names
             wanted = config.get("interface")
             iface_index = names.index(wanted) + 1 if wanted in names else 0
-            self._sync("iface", self.iface.get_selected(), iface_index, self.iface.set_selected)
-            self._sync("hidden", self.hidden.get_active(), bool(config.get("hidden")), self.hidden.set_active)
+            self._sync("interface", self.fields.iface.get_selected(), iface_index, self.fields.iface.set_selected)
+            self._sync("hidden", self.fields.hidden.get_active(), bool(config.get("hidden")), self.fields.hidden.set_active)
 
             autostart = data.get("autostart") or {}
             self.autostart_row.set_sensitive(autostart.get("init") in AUTOSTART_INITS)
@@ -218,29 +190,66 @@ class SettingsPage:
 
     # ── actions ───────────────────────────────────────────────────────────────
 
-    def _on_save(self) -> None:
-        ssid = self.ssid.get_text().strip()
-        if not ssid:
-            self.window.toast("The network name can't be empty.")
-            return
-        password = self.password.get_text()
-        if password and not 8 <= len(password) <= 63:
-            self.window.toast("Passwords need 8–63 characters.")
-            return
-        band = self._band()
-        channel = self._channels[self.channel.get_selected()][0] if self._channels else "auto"
-        method = METHODS[self.method.get_selected()][0] if self.method.get_selected() < len(METHODS) else "auto"
-        index = self.iface.get_selected()
-        iface = self._ifaces[index - 1] if 0 < index <= len(self._ifaces) else ""
-        hidden = self.hidden.get_active()
+    def update_network_controls(self) -> None:
+        self.network.set_sensitive(bool(self._profile) and not self.window.busy)
+        self.restart.set_sensitive(self._restart_pending and not self._save_source and not self.window.busy)
 
-        def work():
-            result = self.window.backend.save_config(ssid, password, band, iface, hidden, method, channel)
-            if result.ok:
-                self._synced.clear()
-            return result
+    def _commit_network_name(self) -> None:
+        if not self.window.busy and self.fields.ssid.get_text() != self._synced.get("ssid"):
+            self._queue_save()
 
-        self.window.run_privileged(work, on_success=lambda: self.password.set_text(""))
+    def _queue_save(self, *_) -> None:
+        if not self._updating and self._profile and not self._save_source:
+            self._save_source = GLib.timeout_add(200, self._save_changes)
+            self.update_network_controls()
+
+    def _save_changes(self) -> bool:
+        if self.window.busy:
+            return True
+        self._save_source = 0
+        self.update_network_controls()
+        iface = self.fields.iface.get_selected()
+        channel = self.fields.channel.get_selected()
+        method = self.fields.method.get_selected()
+        inputs = {
+            "ssid": self.fields.ssid.get_text(),
+            "band": self.fields.band.get_selected(),
+            "channel": channel,
+            "method": method,
+            "interface": iface,
+            "hidden": self.fields.hidden.get_active(),
+        }
+        values = self.fields.values(self._ifaces)
+        changes = {key: values[key] for key, value in inputs.items() if value != self._synced.get(key)}
+        if "ssid" in changes and not 1 <= len(changes["ssid"].encode("utf-8")) <= 32:
+            self.window.toast("Enter a network name of 1–32 bytes.")
+            changes.pop("ssid")
+        if changes:
+            profile = self._profile
+
+            def refresh_saved_fields(_) -> None:
+                for key in changes:
+                    self._synced.pop(key, None)
+
+            self.window.run_privileged(
+                lambda: self.window.backend.set_config(changes, success="", profile=profile),
+                on_finish=refresh_saved_fields,
+            )
+        return False
+
+    def _show_password_dialog(self) -> None:
+        profile = self._profile
+
+        def submit(value, done):
+            if self.window.busy:
+                done("Wait for the current action to finish.")
+                return
+            self.window.run_privileged(
+                lambda: self.window.backend.set_config({}, success="", profile=profile, password=value),
+                on_finish=lambda result: done(None if result.ok else result.message),
+            )
+
+        show_password_dialog(self.window, submit)
 
     def _on_create_profile(self) -> None:
         name = self.new_profile.get_text().strip()
