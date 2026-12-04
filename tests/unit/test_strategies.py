@@ -178,6 +178,32 @@ class HostapdStrategyTests(unittest.TestCase):
         strategies.HostapdStrategy().stop(state)
         self.assertFalse(paths.HOSTAPD_ACCEPT.exists())
 
+    def test_selinux_runtime_files_are_labeled_before_hostapd_starts(self):
+        sh = ap_mode_shell(self)
+        c = ctx()
+        c.allowed_macs = ["aa:bb:cc:dd:ee:ff"]
+        enforce = paths.RUN_DIR.parent / "enforce"
+        enforce.touch()
+        start = self.sup.start
+
+        def check_labels(daemon):
+            if daemon.name == "hostapd":
+                self.assertTrue(sh.called(
+                    "chcon", "-t", "hostapd_var_run_t", "--",
+                    str(paths.HOSTAPD_CTRL_DIR), str(paths.HOSTAPD_CONF), str(paths.HOSTAPD_ACCEPT),
+                ))
+                self.assertEqual(paths.HOSTAPD_CONF.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(paths.HOSTAPD_ACCEPT.stat().st_mode & 0o777, 0o600)
+            start(daemon)
+
+        with (
+            mock.patch.object(strategies.hostapd, "SELINUX_ENFORCE", enforce),
+            mock.patch.object(self.sup, "start", side_effect=check_labels),
+            Transaction() as tx,
+        ):
+            strategies.HostapdStrategy().start(c, tx)
+            tx.commit()
+
     def test_hostapd_not_coming_up_rolls_back(self):
         ap_mode_shell(self, ap_up=False)
         with mock.patch("twinfi_cli.net.hostapd.wait_enabled", return_value=False):

@@ -12,6 +12,7 @@ Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita
 Requires:       /usr/bin/pkexec
+Requires:       /usr/bin/chcon
 Requires:       NetworkManager
 Requires:       iw
 Requires:       iproute
