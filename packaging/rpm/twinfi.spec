@@ -1,6 +1,6 @@
 Name:           twinfi
 Version:        0.13.4
-Release:        26%{?dist}
+Release:        27%{?dist}
 Summary:        Linux Wi-Fi hotspot manager
 License:        MIT
 URL:            https://github.com/krotrn/twinfi
