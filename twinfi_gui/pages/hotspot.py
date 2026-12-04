@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, Gtk
 
-from ..compat import copy_to_clipboard, esc, switch_row
+from ..compat import OutputDialog, copy_to_clipboard, esc, switch_row
 from ..helpers import band_label, hero_text, uplink
 
 
@@ -54,15 +54,7 @@ class HotspotPage:
             self.details.add(row)
         self.widget.add(self.details)
 
-        # ── why it runs this way (while running) ──────────────────────────────
-        self.why = Adw.PreferencesGroup(
-            title="Why it runs this way",
-            description="What twinfi chose, and any setting it couldn't follow. Also in /var/log/twinfi.log.",
-        )
-        self.why_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6, margin_bottom=6)
-        self.why.add(self.why_box)
-        self.widget.add(self.why)
-        self._notes: list = []
+        self._log: list[str] = []
 
         # ── options (while stopped) ───────────────────────────────────────────
         self.options = Adw.PreferencesGroup(title="Options")
@@ -94,7 +86,8 @@ class HotspotPage:
         self.toggle.set_sensitive(not self.window.busy)
 
         self._update_note(data, detect)
-        self._update_why((hotspot or {}).get("notes") or [])
+        if hotspot:
+            self._log = hotspot.get("notes") or []
         self.details.set_visible(bool(hotspot))
         if hotspot:
             self.ssid_row.set_subtitle(esc(hotspot["ssid"]))
@@ -107,20 +100,10 @@ class HotspotPage:
         cap = (detect or {}).get("capability") or {}
         self.allow_row.set_visible(not cap or not cap.get("ap_sta"))
         self.options.set_visible(bool(data) and not hotspot and self.allow_row.get_visible())
-        self.options.set_visible(bool(data) and not hotspot and has_options)
 
-    def _update_why(self, notes: list) -> None:
-        self.why.set_visible(bool(notes))
-        if notes == self._notes:
-            return
-        self._notes = list(notes)
-        child = self.why_box.get_first_child()
-        while child is not None:
-            self.why_box.remove(child)
-            child = self.why_box.get_first_child()
-        for note in notes:
-            label = Gtk.Label(label=note, xalign=0, wrap=True, selectable=True)
-            self.why_box.append(label)
+    def show_log(self) -> None:
+        text = "\n\n".join(self._log) or "No startup details yet"
+        OutputDialog(self.window, "Hotspot Log", text).present()
 
     def _update_note(self, data: dict, detect: dict) -> None:
         for cls in ("success", "warning", "dim-label"):

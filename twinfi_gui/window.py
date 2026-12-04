@@ -48,6 +48,7 @@ class TwinfiWindow(Adw.ApplicationWindow):
         header.pack_start(self.spinner.widget)
         menu = Gio.Menu()
         menu.append("Refresh", "win.refresh")
+        menu.append("Open Hotspot Log", "win.hotspot-log")
         menu.append("About twinfi", "app.about")
         menu.append("Quit", "app.quit")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu"))
@@ -59,6 +60,9 @@ class TwinfiWindow(Adw.ApplicationWindow):
         refresh = Gio.SimpleAction.new("refresh", None)
         refresh.connect("activate", lambda *_: self.refresh())
         self.add_action(refresh)
+        hotspot_log = Gio.SimpleAction.new("hotspot-log", None)
+        hotspot_log.connect("activate", lambda *_: self.hotspot_page.show_log())
+        self.add_action(hotspot_log)
 
         self.refresh()
         self.run_async(self.backend.detect, self._on_detect)
