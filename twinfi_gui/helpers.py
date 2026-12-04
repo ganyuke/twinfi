@@ -143,14 +143,14 @@ def capability_rows(detect: dict) -> list:
     rows = [
         (
             "Create a Hotspot",
-            "Can broadcast a standard Wi-Fi hotspot." if ap else "Cannot broadcast a standard Wi-Fi hotspot.",
+            "Can broadcast a standard Wi-Fi hotspot" if ap else "Cannot broadcast a standard Wi-Fi hotspot",
             ap,
         ),
         (
             "Keep Wi-Fi Connected",
-            "Can stay connected to Wi-Fi while hosting."
+            "Can stay connected to Wi-Fi while hosting"
             if concurrent
-            else "Cannot stay connected to Wi-Fi in standard hotspot mode.",
+            else "Cannot stay connected to Wi-Fi in standard hotspot mode",
             concurrent,
         ),
     ]
@@ -158,22 +158,22 @@ def capability_rows(detect: dict) -> list:
         p2p_ready = (detect.get("methods") or {}).get("p2p") == "ready"
         same_channel = cap.get("same_channel_required")
         if not same_channel:
-            subtitle = "Can host on a different channel from the Wi-Fi connection."
+            subtitle = "Can host on a different channel from the Wi-Fi connection"
         elif p2p_ready:
-            subtitle = "Can host on a different channel using Wi-Fi Direct."
+            subtitle = "Can host on a different channel using Wi-Fi Direct"
         else:
-            subtitle = "Cannot host on a different channel from the Wi-Fi connection."
+            subtitle = "Cannot host on a different channel from the Wi-Fi connection"
         rows.append(("Use a Separate Channel", subtitle, not same_channel or p2p_ready))
     if "ap_frequencies" in cap:
         five_ghz = any(f >= 5000 for f in cap["ap_frequencies"])
         subtitle = (
-            "Can start a hotspot on at least one 5 GHz channel." if five_ghz else "Cannot start a hotspot on any 5 GHz channel."
+            "Can start a hotspot on at least one 5 GHz channel" if five_ghz else "Cannot start a hotspot on any 5 GHz channel"
         )
         rows.append(("Host on 5 GHz", subtitle, five_ghz))
     for name, state in (detect.get("methods") or {}).items():
         method = {"hostapd": "hostapd", "p2p": "Wi-Fi Direct"}.get(name, "NetworkManager")
         subtitle = (
-            "Has the software needed for this method." if state == "ready" else state[:1].upper() + state[1:]
+            "Has the software needed for this method" if state == "ready" else state[:1].upper() + state[1:]
         )
         rows.append((f"Use {method}", subtitle, state == "ready"))
     return rows
