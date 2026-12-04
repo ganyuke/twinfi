@@ -79,6 +79,8 @@ def cmd_update(args) -> int:
         raise TwinfiError("twinfi runs from a git checkout; update it with git.", hints=[f"git -C {inst.root} pull"])
     if inst.method == "pip":
         raise TwinfiError("twinfi was installed with pip; update it the same way.", hints=PIP_HINTS["update"])
+    if inst.method == "rpm":
+        raise TwinfiError("Use DNF to install a newer Twinfi RPM.", hints=["sudo dnf install ./twinfi-NEW_VERSION.rpm"])
     hotspot.require_root("Updating twinfi")
     output.head("twinfi — Update")
     release = installation.latest_release()
@@ -151,8 +153,10 @@ def _confirm(what: str) -> bool:
 
 
 def cmd_uninstall(args) -> int:
-    hotspot.require_root("Uninstalling twinfi")
     inst = installation.detect()
+    if inst.method == "rpm":
+        raise TwinfiError("Use DNF to remove the Twinfi RPM.", hints=["sudo dnf remove twinfi"])
+    hotspot.require_root("Uninstalling twinfi")
     output.head("twinfi — Uninstall")
     what = "twinfi, its boot service, its log"
     what += "" if args.keep_config else f" and its settings and passwords ({paths.CONFIG_DIR})"
