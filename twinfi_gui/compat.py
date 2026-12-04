@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 ADW_VERSION = (Adw.get_major_version(), Adw.get_minor_version())
 HAS_ENTRY_ROW = hasattr(Adw, "EntryRow")
@@ -183,15 +183,20 @@ class Spinner:
 class Dialog:
     """A titled dialog: adaptive Adw.Dialog (bottom sheet on phones) or a modal window."""
 
-    def __init__(self, parent: Gtk.Window, title: str, child: Gtk.Widget, width: int = 360):
+    def __init__(self, parent: Gtk.Window, title: str, child: Gtk.Widget, width: int = 360, height: int = -1):
         self.parent = parent
         content = toolbar(Adw.HeaderBar(), child)
         if HAS_DIALOG:
-            self.widget = Adw.Dialog(title=title, content_width=width)
+            self.widget = Adw.Dialog(title=title, content_width=width, content_height=height)
             self.widget.set_child(content)
         else:
             self.widget = Adw.Window(
-                transient_for=parent, modal=True, title=title, default_width=width, resizable=False
+                transient_for=parent,
+                modal=True,
+                title=title,
+                default_width=width,
+                default_height=height,
+                resizable=False,
             )
             self.widget.set_content(content)
 
@@ -200,6 +205,31 @@ class Dialog:
             self.widget.present(self.parent)
         else:
             self.widget.present()
+
+
+class OutputDialog(Dialog):
+    """A scrollable, selectable monospace view for command output."""
+
+    def __init__(self, parent: Gtk.Window, title: str, text: str):
+        self.output = Gtk.Label(
+            label=text,
+            xalign=0,
+            yalign=0,
+            wrap=True,
+            wrap_mode=Pango.WrapMode.WORD_CHAR,
+            selectable=True,
+            margin_top=18,
+            margin_bottom=18,
+            margin_start=18,
+            margin_end=18,
+        )
+        self.output.add_css_class("monospace")
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.set_child(self.output)
+        super().__init__(parent, title, scroll, width=480, height=420)
+
+    def set_text(self, text: str) -> None:
+        self.output.set_text(text)
 
 
 def copy_to_clipboard(widget: Gtk.Widget, text: str) -> None:

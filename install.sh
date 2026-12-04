@@ -39,6 +39,8 @@ uninstall() {
           /usr/share/icons/hicolor/symbolic/apps/com.github.twinfi.Gtk-symbolic.svg \
           /usr/share/icons/hicolor/symbolic/apps/com.github.twinfi.Gtk-off-symbolic.svg \
           /usr/share/icons/hicolor/symbolic/apps/com.github.twinfi.Gtk-error-symbolic.svg \
+          /usr/share/icons/hicolor/symbolic/apps/com.github.twinfi.Gtk-hardware-available-symbolic.svg \
+          /usr/share/icons/hicolor/symbolic/apps/com.github.twinfi.Gtk-hardware-unavailable-symbolic.svg \
           /etc/bash_completion.d/twinfi \
           /usr/local/share/zsh/site-functions/_twinfi \
           /etc/fish/completions/twinfi.fish

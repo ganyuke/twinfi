@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gtk, Pango
 
-from ..compat import EntryField, button_row, esc, switch_row
+from ..compat import EntryField, OutputDialog, button_row, esc, switch_row
 from ..helpers import (
+    APP_ID,
     AUTOSTART_INITS,
     BANDS,
     METHODS,
@@ -100,27 +101,39 @@ class SettingsPage:
         self.widget.add(startup)
 
         # ── hardware ──────────────────────────────────────────────────────────
-        self.hardware = Adw.PreferencesGroup(title="Hardware")
-        self.card_row = Adw.ActionRow(title="Wi-Fi card", subtitle="Detecting…")
-        self.hardware.add(self.card_row)
-        self.usb = Adw.ExpanderRow(
-            title="USB Wi-Fi adapters", subtitle="Find adapters that can host while staying connected"
+        hardware = Adw.PreferencesGroup(title="Hardware")
+        self.card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.card.add_css_class("card")
+        card_content = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=2,
+            margin_top=9,
+            margin_bottom=9,
+            margin_start=14,
+            margin_end=14,
         )
-        self.usb_label = Gtk.Label(
-            xalign=0, wrap=True, selectable=True, margin_top=8, margin_bottom=8, margin_start=12, margin_end=12
+        card_label = Gtk.Label(label="Wi-Fi Card", xalign=0)
+        card_label.add_css_class("caption")
+        card_label.add_css_class("dim-label")
+        self.card_value = Gtk.Label(
+            label="Detecting…", xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR
         )
-        self.usb_label.add_css_class("monospace")
-        usb_buttons = Gtk.Box(spacing=6, margin_top=6, margin_bottom=6, margin_start=12)
-        for label, args in (("Scan", ("scan-usb",)), ("Recommend", ("recommend",))):
-            button = Gtk.Button(label=label)
-            button.connect("clicked", lambda _b, a=args: self._run_text(a))
-            usb_buttons.append(button)
-        usb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        usb_box.append(usb_buttons)
-        usb_box.append(self.usb_label)
-        self.usb.add_row(usb_box)
-        self.hardware.add(self.usb)
-        self.widget.add(self.hardware)
+        card_content.append(card_label)
+        card_content.append(self.card_value)
+        self.card.append(card_content)
+        hardware.add(self.card)
+        self.widget.add(hardware)
+
+        self.capabilities = Adw.PreferencesGroup(title="Hotspot Checks", visible=False)
+        self.widget.add(self.capabilities)
+
+        usb = Adw.PreferencesGroup(title="USB Wi-Fi Adapters")
+        for title, command in (("Scan for Adapters", "scan-usb"), ("Find Compatible Adapters", "recommend")):
+            row = Adw.ActionRow(title=title, activatable=True)
+            row.add_suffix(Gtk.Image(icon_name="go-next-symbolic", valign=Gtk.Align.CENTER))
+            row.connect("activated", lambda _row, t=title, cmd=command: self._show_usb_results(t, cmd))
+            usb.add(row)
+        self.widget.add(usb)
 
     # ── updates ───────────────────────────────────────────────────────────────
 
@@ -177,24 +190,32 @@ class SettingsPage:
 
     def update_hardware(self, detect: dict) -> None:
         for row in self._hw_rows:
-            self.hardware.remove(row)
+            self.capabilities.remove(row)
         self._hw_rows = []
         cap = detect.get("capability") or {}
+        self.capabilities.set_visible(bool(cap))
         if not cap:
-            self.card_row.set_subtitle("No Wi-Fi card found" if detect else "Could not run detection")
+            self.card_value.set_label("Not detected" if detect else "Detection failed")
+            self.card.set_tooltip_text(None)
             return
-        parts = [cap.get("chipset"), cap.get("driver") and f"driver {cap['driver']}", cap.get("interface")]
-        self.card_row.set_subtitle(esc(" · ".join(p for p in parts if p)))
+        self.card_value.set_label(cap.get("chipset") or cap.get("interface") or "Unknown")
+        details = [cap.get("interface"), cap.get("driver")]
+        self.card.set_tooltip_text(" · ".join(part for part in details if part) or None)
+        theme = Gtk.IconTheme.get_for_display(self.widget.get_display())
         for title, subtitle, ok in capability_rows(detect):
             row = Adw.ActionRow(title=esc(title), subtitle=esc(subtitle))
-            icon = Gtk.Image(icon_name="emblem-ok-symbolic" if ok else "action-unavailable-symbolic")
-            icon.add_css_class("success" if ok else "dim-label")
-            row.add_suffix(icon)
-            self.hardware.add(row)
+            label = "Available" if ok else "Unavailable"
+            state = "available" if ok else "unavailable"
+            icon_name = f"{APP_ID}-hardware-{state}-symbolic"
+            if theme.has_icon(icon_name):
+                status = Gtk.Image(icon_name=icon_name, tooltip_text=label)
+            else:
+                status = Gtk.Label(label=label)
+            status.set_valign(Gtk.Align.CENTER)
+            status.add_css_class("success" if ok else "error")
+            row.add_prefix(status)
+            self.capabilities.add(row)
             self._hw_rows.append(row)
-        # keep the USB expander last
-        self.hardware.remove(self.usb)
-        self.hardware.add(self.usb)
 
     # ── actions ───────────────────────────────────────────────────────────────
 
@@ -252,6 +273,10 @@ class SettingsPage:
         if self.window.tray is not None:
             self.window.tray.set_hide_when_off(hide)
 
-    def _run_text(self, args) -> None:
-        self.usb_label.set_label("Working…")
-        self.window.run_async(lambda: self.window.backend.text(*args), self.usb_label.set_label)
+    def _show_usb_results(self, title: str, command: str) -> None:
+        results = OutputDialog(self.window, title, "Scanning…" if command == "scan-usb" else "Loading…")
+        results.present()
+        self.window.run_async(
+            lambda: self.window.backend.text(command),
+            lambda text: results.set_text(text or "No results"),
+        )

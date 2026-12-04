@@ -246,11 +246,11 @@ class HelperTests(unittest.TestCase):
             }
         )
         self.assertEqual(
-            p2p[2][1:], ("Hotspot may use a different channel than your Wi-Fi (as a Wi-Fi Direct group)", True)
+            p2p[2][1:], ("Can host on a different channel using Wi-Fi Direct.", True)
         )
-        self.assertEqual(p2p[3][0], "Wi-Fi Direct (own channel)")
+        self.assertEqual(p2p[3][0], "Use Wi-Fi Direct")
         five = helpers.capability_rows({"capability": {"supports_ap": True, "ap_frequencies": [2437, 5745]}})
-        self.assertEqual(five[-1][0], "Hotspot on 5 GHz")
+        self.assertEqual(five[-1][0], "Host on 5 GHz")
         self.assertTrue(five[-1][2])
         self.assertEqual(helpers.band_label("a"), "5 GHz")
 
