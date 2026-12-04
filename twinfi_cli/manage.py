@@ -29,7 +29,16 @@ def allowed(argv: list[str]) -> bool:
     if command == "start":
         return args in ([], ["--allow-disconnect"])
     if command == "profile":
-        return len(args) == 2 and args[0] in {"use", "create"} and not args[1].startswith("-")
+        if len(args) < 2 or not args[1] or args[1].startswith("-"):
+            return False
+        action, _, *options = args
+        if action in {"use", "delete"}:
+            return not options
+        if action == "create" and options[:1] == ["--from"]:
+            if len(options) < 2 or not options[1] or options[1].startswith("-"):
+                return False
+            options = options[2:]
+        return action in {"create", "update"} and _allows_settings(options, empty=action == "create")
     if command == "clients":
         if len(args) < 2 or args[1].startswith("-"):
             return False

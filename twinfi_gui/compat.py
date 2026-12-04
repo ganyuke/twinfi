@@ -259,6 +259,40 @@ class OutputDialog(Dialog):
         self.output.set_text(text)
 
 
+def confirm_delete(parent: Gtk.Widget, heading: str, body: str, on_delete) -> None:
+    if hasattr(Adw, "AlertDialog"):
+        dialog = Adw.AlertDialog(heading=heading, body=body)
+    elif hasattr(Adw, "MessageDialog"):
+        dialog = Adw.MessageDialog(transient_for=parent, modal=True, heading=heading, body=body)
+    else:
+        fallback = Gtk.MessageDialog(
+            transient_for=parent, modal=True, text=heading, secondary_text=body
+        )
+        fallback.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        fallback.add_button("Delete", Gtk.ResponseType.ACCEPT).add_css_class("destructive-action")
+        fallback.set_default_response(Gtk.ResponseType.CANCEL)
+
+        def respond(widget, response):
+            widget.close()
+            if response == Gtk.ResponseType.ACCEPT:
+                on_delete()
+
+        fallback.connect("response", respond)
+        fallback.present()
+        return
+
+    dialog.add_response("cancel", "Cancel")
+    dialog.add_response("delete", "Delete")
+    dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+    dialog.set_default_response("cancel")
+    dialog.set_close_response("cancel")
+    dialog.connect("response::delete", lambda *_: on_delete())
+    if hasattr(Adw, "AlertDialog"):
+        dialog.present(parent)
+    else:
+        dialog.present()
+
+
 def copy_to_clipboard(widget: Gtk.Widget, text: str) -> None:
     widget.get_clipboard().set_text(text)
 

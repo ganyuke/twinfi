@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from gi.repository import Adw, GLib, Gtk, Pango
 
-from ..compat import EntryField, OutputDialog, button_row, esc, preferences_group_with_action, switch_row
+from ..compat import OutputDialog, esc, preferences_group_with_action, switch_row
 from ..helpers import (
     APP_ID,
     AUTOSTART_INITS,
@@ -18,6 +18,7 @@ from ..helpers import (
     set_login_start,
 )
 from ..network_fields import NetworkFields, show_password_dialog
+from ..profiles import ProfileDialog
 
 
 class SettingsPage:
@@ -48,12 +49,12 @@ class SettingsPage:
         self.widget.add(self.network)
 
         # ── profiles ──────────────────────────────────────────────────────────
-        profiles = Adw.PreferencesGroup(title="Profiles", description="Switch profiles on the Hotspot tab.")
-        self.new_profile = EntryField("New profile name")
-        create_row, _ = button_row("Create Profile", self._on_create_profile, subtitle="Copy the active profile")
-        profiles.add(self.new_profile.widget)
-        profiles.add(create_row)
-        self.widget.add(profiles)
+        self._profile_rows: dict = {}
+        add_profile = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Add Profile", valign=Gtk.Align.CENTER)
+        add_profile.add_css_class("flat")
+        add_profile.connect("clicked", lambda *_: self._open_profile())
+        self.profiles = preferences_group_with_action("Profiles", add_profile)
+        self.widget.add(self.profiles)
 
         # ── startup ───────────────────────────────────────────────────────────
         startup = Adw.PreferencesGroup(title="Startup")
@@ -132,6 +133,7 @@ class SettingsPage:
             self._profile = profile
         self._restart_pending = bool((data.get("hotspot") or {}).get("settings_pending"))
         self.update_network_controls()
+        self._update_profiles(config.get("profiles") or [], profile)
         if not config:
             return
         self._updating = True
@@ -251,14 +253,50 @@ class SettingsPage:
 
         show_password_dialog(self.window, submit)
 
-    def _on_create_profile(self) -> None:
-        name = self.new_profile.get_text().strip()
-        if not name:
-            self.window.toast("Enter a name for the new profile.")
+    def _update_profiles(self, names: list[str], current: str | None) -> None:
+        ordered = sorted(names, key=lambda name: (name != "default", name.casefold()))
+        if list(self._profile_rows) != ordered:
+            for row in self._profile_rows.values():
+                self.profiles.remove(row)
+            self._profile_rows.clear()
+            for name in ordered:
+                row = Adw.ActionRow(title="Default" if name == "default" else esc(name))
+                gear = Gtk.Button(
+                    icon_name="emblem-system-symbolic", tooltip_text="Profile Settings", valign=Gtk.Align.CENTER
+                )
+                gear.add_css_class("flat")
+                gear.connect("clicked", lambda _button, profile=name: self._open_profile(profile))
+                row.add_suffix(gear)
+                row.connect("activated", lambda _row, profile=name: self._select_profile(profile))
+                self.profiles.add(row)
+                self._profile_rows[name] = row
+        for name, row in self._profile_rows.items():
+            row.set_subtitle("Current" if name == current else "")
+            row.set_activatable(name != current)
+
+    def _select_profile(self, name: str) -> None:
+        if name == self._profile:
             return
-        self.window.run_privileged(
-            lambda: self.window.backend.create_profile(name), on_success=lambda: self.new_profile.set_text("")
-        )
+        if self._save_source:
+            self.window.toast("Wait for the network change to save.")
+            return
+        self.window.run_privileged(lambda: self.window.backend.use_profile(name))
+
+    def _open_profile(self, name: str | None = None) -> None:
+        if not self._profile or self.window.busy:
+            return
+        source = self._profile
+        if name is None:
+            ProfileDialog(self.window, None, False, self.window.data["config"], self._ifaces, source).present()
+            return
+
+        def loaded(data):
+            if "settings" not in data:
+                self.window.toast("Could not load the profile.")
+                return
+            ProfileDialog(self.window, name, data["current"], data["settings"], self._ifaces, source).present()
+
+        self.window.run_async(lambda: self.window.backend.profile(name), loaded)
 
     def _on_autostart(self, switch, _pspec) -> None:
         if self._updating:

@@ -117,11 +117,17 @@ def build_parser() -> argparse.ArgumentParser:
     psub.add_parser("list", help="List profiles")
     c = psub.add_parser("show", help="Show a profile")
     c.add_argument("name", nargs="?")
+    c.add_argument("--json", action="store_true", help="Machine-readable output")
     c = psub.add_parser("use", help="Switch the active profile")
     c.add_argument("name")
     c = psub.add_parser("create", help="Create a profile")
     c.add_argument("name")
     c.add_argument("--from", dest="from_profile", help="Copy from this profile (default: active)")
+    update = psub.add_parser("update", help="Change an inactive profile")
+    update.add_argument("name")
+    for editor in (c, update):
+        editor.add_argument("--set", metavar="KEY=VALUE", action="append", help="Set a value (repeatable)")
+        editor.add_argument("--password-stdin", action="store_true", help="Read the new password from stdin")
     c = psub.add_parser("delete", help="Delete a profile")
     c.add_argument("name")
 

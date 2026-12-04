@@ -187,8 +187,32 @@ class TwinfiBackend:
     def use_profile(self, name: str) -> Result:
         return self.privileged("profile", "use", name, success=f"Using profile “{name}”.")
 
-    def create_profile(self, name: str) -> Result:
-        return self.privileged("profile", "create", name, success=f"Created profile “{name}”.")
+    def profile(self, name: str) -> dict:
+        return self._json("profile", "show", name, "--json")
+
+    def create_profile(
+        self, name: str, changes: Optional[dict] = None, *, source: Optional[str] = None, password: str = ""
+    ) -> Result:
+        return self._write_profile("create", name, changes or {}, password, source)
+
+    def update_profile(self, name: str, changes: dict, *, password: str = "") -> Result:
+        return self._write_profile("update", name, changes, password)
+
+    def _write_profile(
+        self, action: str, name: str, changes: dict, password: str, source: Optional[str] = None
+    ) -> Result:
+        args = ["profile", action, name]
+        if source is not None:
+            args += ["--from", source]
+        for key, value in changes.items():
+            args += ["--set", f"{key}={value}"]
+        if password:
+            args.append("--password-stdin")
+        success = f"Created profile “{name}”." if action == "create" else "Profile updated."
+        return self.privileged(*args, stdin=password + "\n" if password else None, success=success)
+
+    def delete_profile(self, name: str) -> Result:
+        return self.privileged("profile", "delete", name, success="Profile deleted.")
 
     def disconnect(self, client: str, block: bool = False) -> Result:
         args = ["clients", "disconnect", client] + (["--block"] if block else [])
